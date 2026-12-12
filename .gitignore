@@ -1,0 +1,5 @@
+# secrets and local state
+.env
+lane*.env
+!*.env.example
+standalone/data/

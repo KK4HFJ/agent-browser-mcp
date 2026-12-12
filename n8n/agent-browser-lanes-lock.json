@@ -1,0 +1,284 @@
+{
+  "name": "Agent browser: lanes + lock",
+  "nodes": [
+    {
+      "id": "38fbf2cb-ea16-4dc7-a939-24a78ed390e0",
+      "name": "Tool call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-browser-call-v2",
+        "responseMode": "lastNode",
+        "responseData": "allEntries"
+      }
+    },
+    {
+      "id": "c121dff8-9b5c-4427-9ebc-6547230139a6",
+      "name": "Read lane lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_browser_lock_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lane",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.lane || 1 }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "b1014f1b-6244-4d4b-ac0b-810c80152875",
+      "name": "Check lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const b = $('Tool call').first().json.body || {};\nconst lane = Number(b.lane || 1);\nconst owner = String(b.owner || '').trim();\nif (!owner) throw new Error('owner is required (e.g. claude-instructables)');\nif (![1, 2].includes(lane)) throw new Error('lane must be 1 or 2');\nconst row = $input.first().json || {};\nconst now = Date.now();\nif (row.owner && row.owner !== owner && Number(row.expires) > now) {\n  throw new Error('Lane ' + lane + ' is locked by ' + row.owner + ' for another ' + Math.round((Number(row.expires) - now) / 1000) + ' s');\n}\nconst release = b.tool === '__release';\nreturn [{ json: { lane, owner: release ? '' : owner, expires: release ? 0 : now + 10 * 60 * 1000, release, tool: b.tool, args: b.args || {}, endpoint: lane === 2 ? 'http://agent-chrome-2:8931/mcp' : 'http://agent-chrome:8931/mcp' } }];"
+      }
+    },
+    {
+      "id": "d25524af-594b-4bae-831f-e4674464967c",
+      "name": "Claim or release lane",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_browser_lock_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lane",
+              "condition": "eq",
+              "keyValue": "={{ $json.lane }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lane": "={{ $json.lane }}",
+            "owner": "={{ $json.owner }}",
+            "expires": "={{ $json.expires }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lane",
+              "displayName": "lane",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expires",
+              "displayName": "expires",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b72b62d-050a-4b63-af96-ad7e653f1a53",
+      "name": "Release only?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Check lock').first().json.release }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "8c461148-f936-49da-8469-cccfc23316d5",
+      "name": "Released",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "released",
+              "value": "={{ 'lane ' + $('Check lock').first().json.lane }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "01dbf92f-bf2c-4108-b712-6e2599bb963c",
+      "name": "Playwright MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "={{ $('Check lock').first().json.endpoint }}",
+        "authentication": "none",
+        "tool": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Check lock').first().json.tool }}"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify($('Check lock').first().json.args) }}",
+        "options": {
+          "convertToBinary": false,
+          "timeout": 90000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Tool call": {
+      "main": [
+        [
+          {
+            "node": "Read lane lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lane lock": {
+      "main": [
+        [
+          {
+            "node": "Check lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check lock": {
+      "main": [
+        [
+          {
+            "node": "Claim or release lane",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim or release lane": {
+      "main": [
+        [
+          {
+            "node": "Release only?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release only?": {
+      "main": [
+        [
+          {
+            "node": "Released",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Playwright MCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

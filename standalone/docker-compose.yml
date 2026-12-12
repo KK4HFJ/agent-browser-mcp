@@ -1,0 +1,23 @@
+services:
+  browser:
+    build: .
+    image: agent-browser:latest
+    container_name: agent-browser
+    restart: unless-stopped
+    init: false            # tini is already PID 1 in the image
+    shm_size: "1gb"        # Chromium crashes on Docker's default 64 MB /dev/shm
+    ports:
+      # Bound to localhost only; Tailscale Serve publishes them to the tailnet.
+      # (For plain-LAN use, drop the "127.0.0.1:" prefix.)
+      - "127.0.0.1:8931:8931"   # MCP endpoint  -> http://<host>:8931/mcp
+      - "127.0.0.1:6080:6080"   # noVNC viewer  -> http://<host>:6080/vnc.html
+    environment:
+      VNC_PASSWORD: "change-me"
+      # '*' accepts any Host header. Tighten to e.g. "agentpi:8931,agentpi.your-tailnet.ts.net:8931"
+      ALLOWED_HOSTS: "*"
+      SCREEN: "1600x1000x24"
+      VIEWPORT: "1600,950"
+      # Extra Playwright MCP flags, e.g. "--blocked-origins https://ads.example.com --caps pdf"
+      MCP_EXTRA_ARGS: ""
+    volumes:
+      - ./data:/data       # profile (cookies, logins) and downloads/screenshots persist here

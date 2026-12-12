@@ -1,0 +1,68 @@
+# Agent browser for a Traefik-fronted Docker host (e.g. an n8n VPS).
+#   chrome          real Chromium with a web desktop (linuxserver/chromium, port 3000) behind Traefik + basic auth
+#   playwright-mcp  Microsoft's Playwright MCP, sharing chrome's network, driving that same browser over CDP
+#   unlock-profile  one-shot: clears Chromium's stale profile locks before chrome starts
+# The MCP endpoint is NOT published: reach it from the Docker network at http://agent-chrome<LANE_SUFFIX>:8931/mcp
+#
+# One lane per project:   docker compose --env-file .env up -d
+#                         docker compose --env-file lane2.env up -d
+name: ${PROJECT_NAME:-agent-browser}
+
+services:
+  unlock-profile:
+    image: busybox:1.37
+    command: ["sh", "-c", "rm -f /config/agent-profile/SingletonLock /config/agent-profile/SingletonSocket /config/agent-profile/SingletonCookie; echo profile unlocked"]
+    volumes:
+      - chrome_config:/config
+    network_mode: none
+    restart: "no"
+
+  chrome:
+    image: lscr.io/linuxserver/chromium:latest
+    container_name: agent-chrome${LANE_SUFFIX:-}
+    hostname: agent-chrome${LANE_SUFFIX:-}     # fixed hostname: Chromium's profile lock is tied to it
+    restart: unless-stopped
+    shm_size: "1gb"                            # Docker's default 64 MB /dev/shm crashes Chromium
+    mem_limit: ${MEM_LIMIT:-2g}
+    cpus: ${CPUS:-1.0}
+    security_opt:
+      - seccomp:unconfined
+    depends_on:
+      unlock-profile:
+        condition: service_completed_successfully
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=${TZ:-Etc/UTC}
+      - TITLE=${TITLE:-Agent Browser}
+      - CHROME_CLI=--remote-debugging-port=9222 --user-data-dir=/config/agent-profile ${START_URL:-about:blank}
+    volumes:
+      - chrome_config:/config
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${DOCKER_NETWORK:-n8n_default}
+      - traefik.http.routers.${ROUTER_NAME:-agentbrowser}.rule=Host(`${BROWSER_HOST:?set BROWSER_HOST in .env}`)
+      - traefik.http.routers.${ROUTER_NAME:-agentbrowser}.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${ROUTER_NAME:-agentbrowser}.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.${ROUTER_NAME:-agentbrowser}.middlewares=${TRAEFIK_MIDDLEWARES:-ops-auth@docker,noindex@docker}
+      - traefik.http.services.${ROUTER_NAME:-agentbrowser}.loadbalancer.server.port=3000
+
+  playwright-mcp:
+    image: mcr.microsoft.com/playwright/mcp:latest
+    container_name: playwright-mcp${LANE_SUFFIX:-}
+    restart: unless-stopped
+    network_mode: "service:chrome"
+    depends_on:
+      - chrome
+    command: ["--cdp-endpoint", "http://127.0.0.1:9222", "--port", "8931", "--host", "0.0.0.0", "--allowed-hosts", "*"]
+
+volumes:
+  chrome_config:
+    name: ${CONFIG_VOLUME:?set CONFIG_VOLUME in .env}
+
+networks:
+  proxy:
+    external: true
+    name: ${DOCKER_NETWORK:-n8n_default}
