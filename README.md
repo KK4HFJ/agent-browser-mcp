@@ -1,5 +1,7 @@
 # Agent Browser MCP
 
+[![checks](https://github.com/KK4HFJ/agent-browser-mcp/actions/workflows/checks.yml/badge.svg)](https://github.com/KK4HFJ/agent-browser-mcp/actions/workflows/checks.yml) ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
+
 A dedicated, always-on Chromium that AI agents drive over MCP, so Claude, n8n or any MCP client can browse **by page elements**, not screenshots, **without taking over your own browser**. You log it into your sites once; it keeps those sessions in its own profile.
 
 > **Setting this up with an AI assistant?** Point it at [AGENTS.md](AGENTS.md). That file walks it through checks, setup, verification and known faults, one step at a time.
@@ -9,6 +11,27 @@ A dedicated, always-on Chromium that AI agents drive over MCP, so Claude, n8n or
                                                                      │  same network namespace
    n8n / Claude ── lock flow ──► http://agent-chrome:8931/mcp ──► playwright-mcp ──CDP :9222──┘
 ```
+
+### A real run of the lane lock
+
+These are three calls through the n8n lock workflow on a live two-lane deployment (2026-12-12), trimmed for length:
+
+```text
+→ {"lane":2, "owner":"readme-demo", "tool":"browser_navigate", "args":{"url":"https://example.com"}}
+← ### Ran Playwright code
+  await page.goto('https://example.com');
+  ### Page
+  - Page URL: https://example.com/
+  - Page Title: Example Domain                                      (2.6 s)
+
+→ {"lane":2, "owner":"other-agent", "tool":"browser_snapshot", "args":{}}
+← Error: Lane 2 is locked by readme-demo for another 585 s           (43 ms, browser untouched)
+
+→ {"lane":2, "owner":"readme-demo", "tool":"__release"}
+← {"released":"lane 2"}
+```
+
+The second agent is refused before it can touch the first agent's tab. That's the failure this design exists to prevent.
 
 Two ways to run it:
 
