@@ -105,6 +105,23 @@ The agent mostly uses `browser_snapshot`, which returns the page's accessibility
 - `--blocked-origins` (standalone: `MCP_EXTRA_ARGS`) keeps it off sites you name. It's a guardrail, not a security boundary.
 - The agent won't get past CAPTCHAs. If a site challenges it, solve the challenge yourself once in the web desktop or noVNC.
 
+## Roadmap
+
+### Planned: lane-lock MCP server (built-in locking, no n8n needed)
+Today the lane lock lives in the n8n workflow, so agents that connect straight to Playwright MCP on port 8931 bypass it. The plan is a small MCP server of this project's own that sits in front of Playwright MCP and enforces the lock itself:
+
+- **Same lock rules as the n8n workflow:** one owner per lane, a 10-minute sliding lease renewed by each call, and refusals that say "Lane N is locked by X for another N s".
+- **Tools:** every Playwright MCP tool is forwarded unchanged once the caller holds the lane, plus `lane_status` and `lane_release`.
+- **Who owns a lane:** the client names itself (an `owner` argument or a startup setting), with the MCP session as the fallback. This is still to be decided.
+- **Lock store:** SQLite on a volume, so a lock survives a restart and both lanes share one view.
+- **Transports:** streamable HTTP with a bearer token for the VPS, and stdio for local use and directory build tests.
+- **Fits both setups:** an extra service in `vps/` (Playwright MCP's port then stays internal) and an option in `standalone/`.
+- **Tests:** CI covers lock acquire, refuse, renew, expire and release, plus a real page load through the proxy.
+
+The n8n workflow stays supported, since it suits people who already route agents through n8n.
+
+Once this ships, the repo contains a server of its own, and it can then be listed in MCP directories (Glama, awesome-mcp-servers). Until then it's listed only as a deployment project.
+
 ## Troubleshooting
 
 | Symptom | Fix |

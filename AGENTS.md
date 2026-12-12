@@ -166,6 +166,10 @@ Follow `standalone/README.md`. The checkpoints:
 | Sites show CAPTCHAs or bot checks | Datacenter IP or a new profile | The user solves the challenge once in the desktop; agents must not |
 | Standalone: permission denied on `/data` | Wrong owner | `sudo chown -R 1000:1000 data` |
 
+## Planned, not built yet
+
+A lane-lock MCP server that enforces the lock without n8n is on the roadmap (see README, "Roadmap"). **It does not exist yet.** Today the lock works only through the n8n workflow. A client that connects directly to port 8931 is not locked, so if the user needs locking, route them through n8n (A7). Don't offer the planned server as an option.
+
 ## Maintenance
 
 - **Update `vps/`:** `docker compose --env-file .env pull && docker compose --env-file .env up -d`. The images are `:latest`, and the profile volume keeps the logins.
