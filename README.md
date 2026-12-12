@@ -2,6 +2,8 @@
 
 A dedicated, always-on Chromium that AI agents drive over MCP, so Claude, n8n or any MCP client can browse **by page elements**, not screenshots, **without taking over your own browser**. You log it into your sites once; it keeps those sessions in its own profile.
 
+> **Setting this up with an AI assistant?** Point it at [AGENTS.md](AGENTS.md). That file walks it through checks, setup, verification and known faults, one step at a time.
+
 ```
    you ── https://browser.example.com ──► Traefik (basic auth) ──► chrome (web desktop :3000)
                                                                      │  same network namespace
