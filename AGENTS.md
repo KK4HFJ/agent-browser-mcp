@@ -23,7 +23,8 @@ You are helping a user install, verify and use **Agent Browser MCP** from this r
 | `vps/.env.example`, `vps/lane2.env.example` | One env file per browser "lane": hostname, Traefik names, profile volume, time zone, start page, limits |
 | `n8n/agent-browser-lanes-lock.json` | n8n workflow: webhook → lane lock (10-minute lease) → Playwright MCP call. Lets several agents share the lanes safely |
 | `n8n/README.md` | Lock table setup and import steps |
-| `standalone/` | Self-contained image: Chromium under Xvfb + noVNC + Playwright MCP 0.0.86, with Tailscale Serve. Builds on arm64 and amd64 |
+| `standalone/` | Self-contained image: Chromium under Xvfb + noVNC + Playwright MCP 0.0.86, with Tailscale Serve. Builds on arm64 and amd64. `smoke-test.sh` checks a running instance end to end |
+| `.github/workflows/checks.yml` | CI: renders both VPS lanes, validates the n8n JSON, and builds the standalone image and smoke-tests it with a real page load |
 | `README.md` | User-facing overview, security notes, troubleshooting |
 
 ## Choose a setup
@@ -139,7 +140,7 @@ Follow `standalone/README.md`. The checkpoints:
 3. Run `docker compose up -d --build`. The first build takes several minutes on a Pi 5 (it downloads Chromium, about 170 MB). `docker compose logs -f` should end with `Listening on http://localhost:8931`.
 4. Publish to the tailnet only, with `tailscale serve --bg --tcp=8931 ...` and the same for 6080. The compose file already binds to 127.0.0.1.
 5. **Sign in:** run `docker compose stop browser`, then `docker compose run --rm --service-ports browser login <url>`. Open `http://<host>:6080/vnc.html`, sign in, close Chromium, then run `docker compose up -d`.
-6. **Verify:** the same `initialize` request as A4, sent to `http://<pi-name>:8931/mcp` from a tailnet device. It should list about 25 `browser_*` tools after `tools/list`.
+6. **Verify:** run `./standalone/smoke-test.sh` on the Pi, or `./standalone/smoke-test.sh <pi-name>:8931 <pi-name>:6080` from a tailnet device. It runs an MCP handshake, lists the tools (about 25), **loads a real page** (example.com) and checks noVNC. The last line must be `SMOKE TEST PASS`; a failure names the check that broke.
 
 ## Connecting clients
 

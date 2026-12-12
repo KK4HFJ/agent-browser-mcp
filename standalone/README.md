@@ -58,7 +58,8 @@ Open `http://<host>:6080/vnc.html`, enter the VNC password, and sign in. Close C
 
 - **Version pin:** Playwright MCP 0.0.86 carries its own Playwright build (1.66 alpha). The Dockerfile installs Chromium with *that* copy's installer, `npx playwright` run inside `/opt/pwmcp`. A separately installed Playwright would download a mismatched browser. To update, change `PW_MCP_VERSION`, then run `docker compose build --no-cache && docker compose up -d`.
 - **`ALLOWED_HOSTS`:** Playwright MCP rejects Host headers it doesn't know with a 403. `*` accepts any; tighten it to e.g. `agentpi:8931,agentpi.your-tailnet.ts.net:8931`.
-- **Tested** (build workspace, 2026-12-12): entrypoint startup, password-protected VNC, noVNC (HTTP 200), and the MCP `initialize` → `tools/list` handshake with a non-local Host header, which listed 25 browser tools. Chromium itself couldn't be downloaded there, so the first real browser launch happens on your machine.
+- **Check a running instance:** run `./smoke-test.sh` (defaults to `localhost:8931` and `localhost:6080`). It runs the MCP handshake and tool list, **loads a real page** (example.com by default; override with `SMOKE_URL` and `SMOKE_EXPECT`) and checks noVNC. It prints `SMOKE TEST PASS` or the failed checks, and exits 1 on any failure.
+- **CI:** GitHub Actions builds this image and runs `smoke-test.sh` on every push (`.github/workflows/checks.yml`).
 
 | Symptom | Fix |
 |---|---|

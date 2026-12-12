@@ -1,0 +1,57 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Render both VPS lanes from the example env files
+        working-directory: vps
+        run: |
+          for f in .env.example lane2.env.example; do
+            echo "== $f"
+            docker compose --env-file "$f" config > /tmp/rendered.yml
+            grep -E "container_name|Host\(|name: agent" /tmp/rendered.yml
+          done
+
+      - name: n8n workflow is valid JSON with 7 nodes
+        run: python3 -c "import json; d=json.load(open('n8n/agent-browser-lanes-lock.json')); assert len(d['nodes'])==7, len(d['nodes']); print('ok')"
+
+      - name: Shell syntax
+        run: bash -n standalone/entrypoint.sh && bash -n standalone/smoke-test.sh
+
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image (downloads Chromium)
+        working-directory: standalone
+        run: docker compose build
+
+      - name: Start and wait for the MCP server
+        working-directory: standalone
+        run: |
+          mkdir -p data && sudo chown 1000:1000 data
+          docker compose up -d
+          for i in $(seq 1 60); do
+            docker compose logs browser 2>&1 | grep -q "Listening on" && break
+            sleep 2
+          done
+          docker compose logs browser | tail -5
+
+      - name: Smoke test (handshake, tools, real page load, noVNC)
+        run: ./standalone/smoke-test.sh localhost:8931 localhost:6080
+
+      - name: Container log on failure
+        if: failure()
+        working-directory: standalone
+        run: docker compose logs --tail 200
